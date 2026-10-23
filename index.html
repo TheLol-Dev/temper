@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hőmérő">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>Hőmérő</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>
+
+<style>
+  :root {
+    --bg: #000000;
+    --panel: #000000;
+    --line: rgba(255,255,255,.18);
+    --text: #ffffff;
+    --muted: #b9c2d3;
+    --s1: #ffc65c;
+    --s2: #66d4ff;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: Manrope, system-ui, -apple-system, "Segoe UI", sans-serif;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 14px 48px; }
+
+  header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 18px; }
+  h1 { margin: 0; font-size: 1.4rem; font-weight: 800; letter-spacing: -.01em; }
+  #status { margin: 0; font-size: .85rem; color: var(--muted); text-align: right; }
+  #status.error { color: var(--s1); }
+
+  h2 { margin: 0 0 12px; font-size: 1rem; font-weight: 600; color: var(--muted); }
+
+  /* Szenzor csempék: az oldal fő eleme */
+  .sensors { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  .tile {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    padding: clamp(14px, 3vw, 28px);
+    min-width: 0;
+  }
+  .tile .name { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--muted); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+  .temp {
+    margin-top: 6px;
+    font-size: clamp(2.8rem, 11vw, 6rem);
+    font-weight: 800;
+    letter-spacing: -.03em;
+    line-height: 1.05;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: var(--c);
+  }
+  .temp small { font-size: .38em; font-weight: 600; margin-left: .15em; color: var(--muted); letter-spacing: 0; }
+  .hum { font-size: clamp(1.1rem, 3.6vw, 1.7rem); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .hum small { font-size: .7em; font-weight: 400; color: var(--muted); }
+  .meta {
+    display: flex; flex-wrap: wrap; gap: 4px 16px;
+    margin: 14px 0 0; padding-top: 12px;
+    border-top: 1px solid var(--line);
+    font-size: .85rem; color: var(--muted);
+  }
+  .meta b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+  .meta .stale b { color: var(--s1); }
+
+  /* Grafikonok */
+  .charts { display: grid; grid-template-columns: 1fr; gap: 16px; }
+  @media (min-width: 900px) { .charts.two { grid-template-columns: 1fr 1fr; } }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 16px 16px 12px;
+    min-width: 0;
+  }
+  .box { position: relative; height: 280px; }
+  .box.tall { height: 320px; }
+  .charts + .charts { margin-top: 16px; }
+
+  /* Világító keretek */
+  .tile {
+    border-color: color-mix(in srgb, var(--c) 75%, transparent);
+    box-shadow: 0 0 20px color-mix(in srgb, var(--c) 38%, transparent),
+                inset 0 0 20px color-mix(in srgb, var(--c) 10%, transparent);
+  }
+  .panel {
+    border-color: rgba(140,185,255,.6);
+    box-shadow: 0 0 16px rgba(120,170,255,.3),
+                inset 0 0 16px rgba(120,170,255,.08);
+  }
+  .dot { box-shadow: 0 0 8px var(--c); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Hőmérő</h1>
+    <p id="status">Adatok betöltése…</p>
+  </header>
+
+  <section class="sensors" aria-label="Aktuális értékek">
+    <article class="tile" style="--c: var(--s1)">
+      <div class="name"><span class="dot"></span>Szenzor 1</div>
+      <div class="temp"><span id="t1">--</span><small>°C</small></div>
+      <div class="hum"><span id="h1">--</span> <small>% páratartalom</small></div>
+      <p class="meta">
+        <span>Utolsó mérés <b id="time1">--</b></span>
+        <span>72 órás átlag <b id="avg1">--</b></span>
+      </p>
+    </article>
+    <article class="tile" style="--c: var(--s2)">
+      <div class="name"><span class="dot"></span>Szenzor 2</div>
+      <div class="temp"><span id="t2">--</span><small>°C</small></div>
+      <div class="hum"><span id="h2">--</span> <small>% páratartalom</small></div>
+      <p class="meta">
+        <span>Utolsó mérés <b id="time2">--</b></span>
+        <span>72 órás átlag <b id="avg2">--</b></span>
+      </p>
+    </article>
+  </section>
+
+  <section class="charts two">
+    <div class="panel">
+      <h2>Hőmérséklet, elmúlt 30 óra</h2>
+      <div class="box"><canvas id="chart"></canvas></div>
+    </div>
+    <div class="panel">
+      <h2>Páratartalom, elmúlt 30 óra</h2>
+      <div class="box"><canvas id="humidityChart"></canvas></div>
+    </div>
+  </section>
+
+  <section class="charts">
+    <div class="panel">
+      <h2>Előrejelzés, következő 24 óra</h2>
+      <div class="box tall"><canvas id="forecastChart"></canvas></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const READINGS_ENDPOINT = "https://gjknjgoglvrdyvzjobmj.supabase.co/functions/v1/rapid-worker";
+const WEATHER_API_URL = "https://api.open-meteo.com/v1/forecast?latitude=46.3&longitude=20.299999&hourly=temperature_2m,rain,weather_code&current=temperature_2m,weather_code&timezone=auto&forecast_days=2";
+
+const COLORS = { s1: '#ffc65c', s2: '#66d4ff' };
+const FILL   = { s1: 'rgba(255,198,92,.16)', s2: 'rgba(102,212,255,.16)' };
+const $ = id => document.getElementById(id);
+const fmt = (v, d = 1) => Number(v).toLocaleString('hu-HU', { minimumFractionDigits: d, maximumFractionDigits: d });
+
+Chart.defaults.font.family = "Manrope, system-ui, sans-serif";
+Chart.defaults.color = '#b9c2d3';
+Chart.defaults.borderColor = 'rgba(255,255,255,.16)';
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) Chart.defaults.animation = false;
+
+const charts = {};
+
+// Adatok lekérése az Edge Function-től és szétválasztása szenzoronként
+async function fetchAllReadings() {
+  const response = await fetch(READINGS_ENDPOINT);
+  if (!response.ok) throw new Error("HTTP " + response.status);
+  const data = await response.json();
+  if (!Array.isArray(data)) return { sensor1: [], sensor2: [] };
+
+  const mapped = data.map(e => {
+    const raw = Number(e.time);
+    return { ts: raw < 1e12 ? raw * 1000 : raw, temp: e.temp, humy: e.humy, sensor: Number(e.sensor) };
+  }).sort((a, b) => a.ts - b.ts);
+
+  return {
+    sensor1: mapped.filter(e => e.sensor === 1),
+    sensor2: mapped.filter(e => e.sensor === 2)
+  };
+}
+
+function showSensor(n, rows) {
+  if (!rows.length) return;
+  const last = rows[rows.length - 1];
+  $('t' + n).textContent = fmt(last.temp);
+  $('h' + n).textContent = fmt(last.humy);
+
+  const d = new Date(last.ts);
+  const hm = d.toLocaleTimeString('hu-HU', { hour: '2-digit', minute: '2-digit' });
+  const age = Date.now() - last.ts;
+  $('time' + n).textContent = age > 864e5
+    ? d.toLocaleDateString('hu-HU', { month: '2-digit', day: '2-digit' }) + ' ' + hm
+    : hm;
+  // Ha egy óránál régebbi az adat, kiemeljük
+  $('time' + n).parentElement.classList.toggle('stale', age > 36e5);
+
+  const recent = rows.filter(r => r.ts >= last.ts - 72 * 36e5);
+  const avg = recent.reduce((a, r) => a + Number(r.temp), 0) / recent.length;
+  $('avg' + n).textContent = fmt(avg) + ' °C';
+}
+
+function drawLine(key, data1, data2, unit) {
+  if (charts[key]) charts[key].destroy();
+  const ds = (label, data, c, bg) => ({
+    label, data, borderColor: c, backgroundColor: bg,
+    borderWidth: 3, fill: 'start', pointRadius: 0, pointHoverRadius: 4, tension: 0.35
+  });
+  charts[key] = new Chart($(key), {
+    type: 'line',
+    data: { datasets: [
+      ds('Szenzor 1', data1, COLORS.s1, FILL.s1),
+      ds('Szenzor 2', data2, COLORS.s2, FILL.s2)
+    ] },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { align: 'center', labels: { usePointStyle: true, boxWidth: 8, padding: 32 } },
+        datalabels: { display: false },
+        tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${fmt(c.parsed.y)} ${unit}` } }
+      },
+      scales: {
+        x: {
+          type: 'time',
+          time: { unit: 'hour', displayFormats: { hour: 'HH:mm' }, tooltipFormat: 'HH:mm' },
+          ticks: { maxTicksLimit: 7, maxRotation: 0 },
+          grid: { display: false }
+        },
+        y: { grace: '10%', ticks: { callback: v => v + ' ' + unit } }
+      }
+    }
+  });
+}
+
+function temperatureColor(temp, min, max) {
+  const ratio = max === min ? 0.5 : (temp - min) / (max - min);
+  return `hsl(${220 - ratio * 220},85%,60%)`;
+}
+
+async function loadWeatherForecast() {
+  try {
+    const response = await fetch(WEATHER_API_URL);
+    const data = await response.json();
+    const now = new Date();
+    const labels = [], values = [];
+    for (let i = 0; i < data.hourly.time.length; i++) {
+      const t = new Date(data.hourly.time[i]);
+      if (t >= now) {
+        labels.push(t.getHours().toString().padStart(2, '0') + ':00');
+        values.push(data.hourly.temperature_2m[i]);
+      }
+      if (labels.length >= 24) break;
+    }
+    if (values.length) drawForecast(labels, values);
+  } catch (err) {
+    console.error("Előrejelzés hiba:", err);
+  }
+}
+
+function drawForecast(labels, values) {
+  if (charts.forecast) charts.forecast.destroy();
+  const min = Math.min(...values) - 1;
+  const max = Math.max(...values) + 1;
+  const colors = values.map(v => temperatureColor(v, min, max));
+  charts.forecast = new Chart($('forecastChart'), {
+    type: 'bar',
+    data: { labels, datasets: [{ label: 'Hőmérséklet', data: values, backgroundColor: colors, borderRadius: 6, borderSkipped: false }] },
+    plugins: [ChartDataLabels],
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      layout: { padding: { top: 18 } },
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: c => ` ${fmt(c.parsed.y)} °C` } },
+        datalabels: {
+          color: '#ffffff', anchor: 'end', align: 'end', offset: 2,
+          font: ctx => {
+            const w = ctx.chart.getDatasetMeta(0).data[0]?.width || 20;
+            return { size: Math.max(9, Math.min(w * 0.4, 14)), weight: '600' };
+          },
+          formatter: v => Math.round(v) + '°'
+        }
+      },
+      scales: {
+        x: { grid: { display: false }, ticks: { maxRotation: 90, minRotation: 90 } },
+        y: { min, max, ticks: { callback: v => Math.round(v) + '°' } }
+      }
+    }
+  });
+}
+
+async function loadData() {
+  const cutoff = Date.now() - 30 * 36e5;
+  try {
+    const { sensor1, sensor2 } = await fetchAllReadings();
+    showSensor(1, sensor1);
+    showSensor(2, sensor2);
+
+    const pts = (rows, key) => rows.filter(r => r.ts >= cutoff).map(r => ({ x: r.ts, y: r[key] }));
+    drawLine('chart', pts(sensor1, 'temp'), pts(sensor2, 'temp'), '°C');
+    drawLine('humidityChart', pts(sensor1, 'humy'), pts(sensor2, 'humy'), '%');
+
+    $('status').classList.remove('error');
+    $('status').textContent = 'Frissítve ' + new Date().toLocaleTimeString('hu-HU', { hour: '2-digit', minute: '2-digit' });
+  } catch (err) {
+    console.error("Hiba a lekérésnél:", err);
+    $('status').classList.add('error');
+    $('status').textContent = 'Nem sikerült betölteni a mérési adatokat. Két perc múlva újrapróbálom.';
+  }
+  await loadWeatherForecast();
+}
+
+loadData();
+setInterval(loadData, 120000);
+
+// Telepíthetőség: a service worker csak http(s) alatt működik, file:// alatt nem
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker hiba:', err));
+}
+</script>
+</body>
+</html>
