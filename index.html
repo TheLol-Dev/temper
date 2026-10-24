@@ -50,7 +50,6 @@
 
   h2 { margin: 0 0 12px; font-size: 1rem; font-weight: 600; color: var(--muted); }
 
-  /* Szenzor csempék: az oldal fő eleme */
   .sensors { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
   .tile {
     background: var(--panel);
@@ -83,7 +82,6 @@
   .meta b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
   .meta .stale b { color: var(--s1); }
 
-  /* Grafikonok */
   .charts { display: grid; grid-template-columns: 1fr; gap: 16px; }
   @media (min-width: 900px) { .charts.two { grid-template-columns: 1fr 1fr; } }
   .panel {
@@ -97,7 +95,6 @@
   .box.tall { height: 320px; }
   .charts + .charts { margin-top: 16px; }
 
-  /* Világító keretek */
   .tile {
     border-color: color-mix(in srgb, var(--c) 75%, transparent);
     box-shadow: 0 0 20px color-mix(in srgb, var(--c) 38%, transparent),
@@ -174,7 +171,6 @@ if (matchMedia('(prefers-reduced-motion: reduce)').matches) Chart.defaults.anima
 
 const charts = {};
 
-// Adatok lekérése az Edge Function-től és szétválasztása szenzoronként
 async function fetchAllReadings() {
   const response = await fetch(READINGS_ENDPOINT);
   if (!response.ok) throw new Error("HTTP " + response.status);
@@ -204,7 +200,6 @@ function showSensor(n, rows) {
   $('time' + n).textContent = age > 864e5
     ? d.toLocaleDateString('hu-HU', { month: '2-digit', day: '2-digit' }) + ' ' + hm
     : hm;
-  // Ha egy óránál régebbi az adat, kiemeljük
   $('time' + n).parentElement.classList.toggle('stale', age > 36e5);
 
   const recent = rows.filter(r => r.ts >= last.ts - 72 * 36e5);
@@ -320,7 +315,7 @@ async function loadData() {
   } catch (err) {
     console.error("Hiba a lekérésnél:", err);
     $('status').classList.add('error');
-    $('status').textContent = 'Nem sikerült betölteni a mérési adatokat. Két perc múlva újrapróbálom.';
+    $('status').textContent = 'Nem sikerült betölteni a mérési adatokat.';
   }
   await loadWeatherForecast();
 }
@@ -328,7 +323,6 @@ async function loadData() {
 loadData();
 setInterval(loadData, 120000);
 
-// Telepíthetőség: a service worker csak http(s) alatt működik, file:// alatt nem
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker hiba:', err));
 }
