@@ -30,6 +30,8 @@
     --muted: #b9c2d3;
     --s1: #ffc65c;
     --s2: #66d4ff;
+    --s3: #32cd32;
+    --s4: #ffffff;
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
@@ -134,6 +136,24 @@
         <span>72 órás átlag <b id="avg2">--</b></span>
       </p>
     </article>
+    <article class="tile" style="--c: var(--s3)">
+      <div class="name"><span class="dot"></span>Szenzor 3</div>
+      <div class="temp"><span id="t3">--</span><small>°C</small></div>
+      <div class="hum"><span id="h3">--</span> <small>% páratartalom</small></div>
+      <p class="meta">
+        <span>Utolsó mérés <b id="time3">--</b></span>
+        <span>72 órás átlag <b id="avg3">--</b></span>
+      </p>
+    </article>
+    <article class="tile" style="--c: var(--s4)">
+      <div class="name"><span class="dot"></span>Szenzor 4</div>
+      <div class="temp"><span id="t4">--</span><small>°C</small></div>
+      <div class="hum"><span id="h4">--</span> <small>% páratartalom</small></div>
+      <p class="meta">
+        <span>Utolsó mérés <b id="time4">--</b></span>
+        <span>72 órás átlag <b id="avg4">--</b></span>
+      </p>
+    </article>
   </section>
 
   <section class="charts two">
@@ -159,8 +179,13 @@
 const READINGS_ENDPOINT = "https://gjknjgoglvrdyvzjobmj.supabase.co/functions/v1/rapid-worker";
 const WEATHER_API_URL = "https://api.open-meteo.com/v1/forecast?latitude=46.3&longitude=20.299999&hourly=temperature_2m,rain,weather_code&current=temperature_2m,weather_code&timezone=auto&forecast_days=2";
 
-const COLORS = { s1: '#ffc65c', s2: '#66d4ff' };
-const FILL   = { s1: 'rgba(255,198,92,.16)', s2: 'rgba(102,212,255,.16)' };
+const COLORS = { s1: '#ffc65c', s2: '#66d4ff', s3: '#32cd32', s4: '#ffffff' };
+const FILL   = {
+  s1: 'rgba(255,198,92,.16)',
+  s2: 'rgba(102,212,255,.16)',
+  s3: 'rgba(50,205,50,.16)',
+  s4: 'rgba(255,255,255,.16)'
+};
 const $ = id => document.getElementById(id);
 const fmt = (v, d = 1) => Number(v).toLocaleString('hu-HU', { minimumFractionDigits: d, maximumFractionDigits: d });
 
@@ -175,7 +200,7 @@ async function fetchAllReadings() {
   const response = await fetch(READINGS_ENDPOINT);
   if (!response.ok) throw new Error("HTTP " + response.status);
   const data = await response.json();
-  if (!Array.isArray(data)) return { sensor1: [], sensor2: [] };
+  if (!Array.isArray(data)) return { sensor1: [], sensor2: [], sensor3: [], sensor4: [] };
 
   const mapped = data.map(e => {
     const raw = Number(e.time);
@@ -184,7 +209,9 @@ async function fetchAllReadings() {
 
   return {
     sensor1: mapped.filter(e => e.sensor === 1),
-    sensor2: mapped.filter(e => e.sensor === 2)
+    sensor2: mapped.filter(e => e.sensor === 2),
+    sensor3: mapped.filter(e => e.sensor === 3),
+    sensor4: mapped.filter(e => e.sensor === 4)
   };
 }
 
@@ -207,7 +234,7 @@ function showSensor(n, rows) {
   $('avg' + n).textContent = fmt(avg) + ' °C';
 }
 
-function drawLine(key, data1, data2, unit) {
+function drawLine(key, sensorData, unit) {
   if (charts[key]) charts[key].destroy();
   const ds = (label, data, c, bg) => ({
     label, data, borderColor: c, backgroundColor: bg,
@@ -215,10 +242,9 @@ function drawLine(key, data1, data2, unit) {
   });
   charts[key] = new Chart($(key), {
     type: 'line',
-    data: { datasets: [
-      ds('Szenzor 1', data1, COLORS.s1, FILL.s1),
-      ds('Szenzor 2', data2, COLORS.s2, FILL.s2)
-    ] },
+    data: { datasets: sensorData.map((data, i) =>
+      ds(`Szenzor ${i + 1}`, data, COLORS[`s${i + 1}`], FILL[`s${i + 1}`])
+    ) },
     options: {
       responsive: true,
       maintainAspectRatio: false,
@@ -232,10 +258,13 @@ function drawLine(key, data1, data2, unit) {
         x: {
           type: 'time',
           time: { unit: 'hour', displayFormats: { hour: 'HH:mm' }, tooltipFormat: 'HH:mm' },
-          ticks: { maxTicksLimit: 7, maxRotation: 0 },
-          grid: { display: false }
+          ticks: { stepSize: 2, autoSkip: false, maxRotation: 90 },
+          grid: { color: 'rgba(255,255,255,.12)', lineWidth: 1 }
         },
-        y: { grace: '10%', ticks: { callback: v => v + ' ' + unit } }
+        y: {
+          ...(unit === '%' ? { min: 0, max: 100 } : { grace: '10%' }),
+          ticks: { callback: v => v + ' ' + unit }
+        }
       }
     }
   });
@@ -302,13 +331,16 @@ function drawForecast(labels, values) {
 async function loadData() {
   const cutoff = Date.now() - 30 * 36e5;
   try {
-    const { sensor1, sensor2 } = await fetchAllReadings();
+    const { sensor1, sensor2, sensor3, sensor4 } = await fetchAllReadings();
     showSensor(1, sensor1);
     showSensor(2, sensor2);
+    showSensor(3, sensor3);
+    showSensor(4, sensor4);
 
     const pts = (rows, key) => rows.filter(r => r.ts >= cutoff).map(r => ({ x: r.ts, y: r[key] }));
-    drawLine('chart', pts(sensor1, 'temp'), pts(sensor2, 'temp'), '°C');
-    drawLine('humidityChart', pts(sensor1, 'humy'), pts(sensor2, 'humy'), '%');
+    const sensors = [sensor1, sensor2, sensor3, sensor4];
+    drawLine('chart', sensors.map(rows => pts(rows, 'temp')), '°C');
+    drawLine('humidityChart', sensors.map(rows => pts(rows, 'humy')), '%');
 
     $('status').classList.remove('error');
     $('status').textContent = 'Frissítve ' + new Date().toLocaleTimeString('hu-HU', { hour: '2-digit', minute: '2-digit' });
