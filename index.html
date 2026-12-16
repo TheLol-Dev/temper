@@ -19,6 +19,8 @@
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.2.0/dist/chartjs-plugin-zoom.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>
 
 <style>
@@ -61,6 +63,9 @@
     min-width: 0;
   }
   .tile .name { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--muted); }
+  .tile .name::after { content: "Grafikon ↗"; margin-left: auto; font-size: .72rem; font-weight: 400; opacity: .75; }
+  .tile.sensor-card { cursor: zoom-in; }
+  .tile.sensor-card:focus-visible { outline: 2px solid var(--c); outline-offset: 3px; }
   .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
   .temp {
     margin-top: 6px;
@@ -108,6 +113,55 @@
                 inset 0 0 16px rgba(120,170,255,.08);
   }
   .dot { box-shadow: 0 0 8px var(--c); }
+
+  .chart-card { cursor: zoom-in; }
+  .chart-card:hover { border-color: rgba(180,210,255,.9); }
+  .chart-card:focus-visible { outline: 2px solid var(--s2); outline-offset: 3px; }
+  #chartDialog {
+    width: min(1400px, calc(100vw - 32px));
+    height: min(900px, calc(100dvh - 32px));
+    max-width: none;
+    max-height: none;
+    padding: 22px;
+    overflow: hidden;
+    border: 1px solid rgba(140,185,255,.55);
+    border-radius: 20px;
+    background: #080d17;
+    color: var(--text);
+    box-shadow: 0 24px 80px rgba(0,0,0,.65);
+  }
+  #chartDialog::backdrop { background: rgba(0,0,0,.78); backdrop-filter: blur(5px); }
+  .dialog-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 20px;
+    margin-bottom: 14px;
+  }
+  .dialog-header h2 { margin: 0; color: var(--text); }
+  .dialog-help { margin: 5px 0 0; color: var(--muted); font-size: .82rem; }
+  .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .dialog-actions button {
+    padding: 9px 13px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: #111a29;
+    color: var(--text);
+    font: inherit;
+    font-size: .82rem;
+    cursor: pointer;
+  }
+  .dialog-actions button:hover { border-color: var(--s2); background: #182538; }
+  .dialog-actions button:focus-visible { outline: 2px solid var(--s2); outline-offset: 2px; }
+  #dialogChartHost { height: calc(100% - 76px); min-height: 0; }
+  #dialogChartHost .box { height: 100%; }
+  @media (max-width: 640px) {
+    #chartDialog { width: calc(100vw - 16px); height: calc(100dvh - 16px); padding: 15px; }
+    .dialog-header { flex-direction: column; gap: 12px; }
+    .dialog-actions { width: 100%; justify-content: stretch; }
+    .dialog-actions button { flex: 1; }
+    #dialogChartHost { height: calc(100% - 112px); }
+  }
 </style>
 </head>
 <body>
@@ -118,7 +172,7 @@
   </header>
 
   <section class="sensors" aria-label="Aktuális értékek">
-    <article class="tile" style="--c: var(--s1)">
+    <article class="tile sensor-card" data-sensor-chart="1" style="--c: var(--s1)" role="button" tabindex="0" aria-label="Szenzor 1 saját hőmérsékleti grafikonjának megnyitása">
       <div class="name"><span class="dot"></span>Szenzor 1</div>
       <div class="temp"><span id="t1">--</span><small>°C</small></div>
       <div class="hum"><span id="h1">--</span> <small>% páratartalom</small></div>
@@ -127,7 +181,7 @@
         <span>72 órás átlag <b id="avg1">--</b></span>
       </p>
     </article>
-    <article class="tile" style="--c: var(--s2)">
+    <article class="tile sensor-card" data-sensor-chart="2" style="--c: var(--s2)" role="button" tabindex="0" aria-label="Szenzor 2 saját hőmérsékleti grafikonjának megnyitása">
       <div class="name"><span class="dot"></span>Szenzor 2</div>
       <div class="temp"><span id="t2">--</span><small>°C</small></div>
       <div class="hum"><span id="h2">--</span> <small>% páratartalom</small></div>
@@ -136,7 +190,7 @@
         <span>72 órás átlag <b id="avg2">--</b></span>
       </p>
     </article>
-    <article class="tile" style="--c: var(--s3)">
+    <article class="tile sensor-card" data-sensor-chart="3" style="--c: var(--s3)" role="button" tabindex="0" aria-label="Szenzor 3 saját hőmérsékleti grafikonjának megnyitása">
       <div class="name"><span class="dot"></span>Szenzor 3</div>
       <div class="temp"><span id="t3">--</span><small>°C</small></div>
       <div class="hum"><span id="h3">--</span> <small>% páratartalom</small></div>
@@ -145,7 +199,7 @@
         <span>72 órás átlag <b id="avg3">--</b></span>
       </p>
     </article>
-    <article class="tile" style="--c: var(--s4)">
+    <article class="tile sensor-card" data-sensor-chart="4" style="--c: var(--s4)" role="button" tabindex="0" aria-label="Szenzor 4 saját hőmérsékleti grafikonjának megnyitása">
       <div class="name"><span class="dot"></span>Szenzor 4</div>
       <div class="temp"><span id="t4">--</span><small>°C</small></div>
       <div class="hum"><span id="h4">--</span> <small>% páratartalom</small></div>
@@ -157,23 +211,37 @@
   </section>
 
   <section class="charts two">
-    <div class="panel">
+    <div class="panel chart-card" data-chart="chart" data-title="Hőmérséklet, elmúlt 30 óra" role="button" tabindex="0" aria-label="Hőmérséklet grafikon nagyítása">
       <h2>Hőmérséklet, elmúlt 30 óra</h2>
       <div class="box"><canvas id="chart"></canvas></div>
     </div>
-    <div class="panel">
+    <div class="panel chart-card" data-chart="humidityChart" data-title="Páratartalom, elmúlt 30 óra" role="button" tabindex="0" aria-label="Páratartalom grafikon nagyítása">
       <h2>Páratartalom, elmúlt 30 óra</h2>
       <div class="box"><canvas id="humidityChart"></canvas></div>
     </div>
   </section>
 
   <section class="charts">
-    <div class="panel">
+    <div class="panel chart-card" data-chart="forecastChart" data-title="Előrejelzés, következő 24 óra" role="button" tabindex="0" aria-label="Előrejelzés grafikon nagyítása">
       <h2>Előrejelzés, következő 24 óra</h2>
       <div class="box tall"><canvas id="forecastChart"></canvas></div>
     </div>
   </section>
 </main>
+
+<dialog id="chartDialog" aria-labelledby="dialogChartTitle">
+  <div class="dialog-header">
+    <div>
+      <h2 id="dialogChartTitle">Grafikon részletei</h2>
+      <p class="dialog-help">Nagyítás: görgő vagy csippentés · Mozgatás: húzás</p>
+    </div>
+    <div class="dialog-actions">
+      <button id="resetZoom" type="button">Nagyítás visszaállítása</button>
+      <button id="closeChart" type="button">Vissza a főképernyőre</button>
+    </div>
+  </div>
+  <div id="dialogChartHost"></div>
+</dialog>
 
 <script>
 const READINGS_ENDPOINT = "https://gjknjgoglvrdyvzjobmj.supabase.co/functions/v1/rapid-worker";
@@ -192,9 +260,16 @@ const fmt = (v, d = 1) => Number(v).toLocaleString('hu-HU', { minimumFractionDig
 Chart.defaults.font.family = "Manrope, system-ui, sans-serif";
 Chart.defaults.color = '#b9c2d3';
 Chart.defaults.borderColor = 'rgba(255,255,255,.16)';
+if (window.ChartZoom) Chart.register(window.ChartZoom);
 if (matchMedia('(prefers-reduced-motion: reduce)').matches) Chart.defaults.animation = false;
 
 const charts = {};
+const chartDialog = $('chartDialog');
+let zoomedChartKey = null;
+let zoomedChartBox = null;
+let chartBoxParent = null;
+let chartBoxNextSibling = null;
+let zoomedChartDatasets = null;
 
 async function fetchAllReadings() {
   const response = await fetch(READINGS_ENDPOINT);
@@ -276,6 +351,7 @@ function temperatureColor(temp, min, max) {
 }
 
 async function loadWeatherForecast() {
+  if (chartDialog.open) return;
   try {
     const response = await fetch(WEATHER_API_URL);
     const data = await response.json();
@@ -289,7 +365,7 @@ async function loadWeatherForecast() {
       }
       if (labels.length >= 24) break;
     }
-    if (values.length) drawForecast(labels, values);
+    if (values.length && !chartDialog.open) drawForecast(labels, values);
   } catch (err) {
     console.error("Előrejelzés hiba:", err);
   }
@@ -328,10 +404,111 @@ function drawForecast(labels, values) {
   });
 }
 
+function openChart(card, sensorIndex = null) {
+  const key = sensorIndex === null ? card.dataset.chart : 'chart';
+  const chart = charts[key];
+  const chartCard = sensorIndex === null ? card : document.querySelector(`.chart-card[data-chart="${key}"]`);
+  const box = chartCard?.querySelector('.box');
+  if (!chart || !box || zoomedChartKey) return;
+  const selectedDataset = sensorIndex === null ? null : chart.data.datasets[sensorIndex];
+  if (sensorIndex !== null && !selectedDataset) return;
+
+  zoomedChartKey = key;
+  zoomedChartBox = box;
+  chartBoxParent = box.parentElement;
+  chartBoxNextSibling = box.nextSibling;
+  zoomedChartDatasets = sensorIndex === null ? null : chart.data.datasets;
+  $('dialogChartTitle').textContent = sensorIndex === null
+    ? card.dataset.title
+    : `Szenzor ${sensorIndex + 1} – hőmérséklet, elmúlt 30 óra`;
+  if (selectedDataset) chart.data.datasets = [selectedDataset];
+  box.classList.add('zoomed-box');
+  $('dialogChartHost').append(box);
+  chartDialog.showModal();
+
+  if (chart.options.scales.x.type === 'time') {
+    chart.options.scales.x.time.unit = false;
+    delete chart.options.scales.x.ticks.stepSize;
+    chart.options.scales.x.ticks.autoSkip = true;
+    chart.options.scales.x.ticks.maxTicksLimit = 18;
+    chart.options.scales.x.ticks.maxRotation = 0;
+  }
+  chart.options.plugins.zoom = {
+    limits: key === 'forecastChart' ? {} : { x: { minRange: 5 * 60 * 1000 } },
+    pan: { enabled: true, mode: 'x' },
+    zoom: {
+      mode: 'x',
+      wheel: { enabled: true },
+      pinch: { enabled: true }
+    }
+  };
+  chart.update('none');
+  chart.resize();
+}
+
+function restoreChart() {
+  if (!zoomedChartKey) return;
+  const chart = charts[zoomedChartKey];
+  if (chart) {
+    if (zoomedChartDatasets) chart.data.datasets = zoomedChartDatasets;
+    chart.resetZoom();
+    if (chart.options.scales.x.type === 'time') {
+      chart.options.scales.x.time.unit = 'hour';
+      chart.options.scales.x.ticks.stepSize = 2;
+      chart.options.scales.x.ticks.autoSkip = false;
+      chart.options.scales.x.ticks.maxRotation = 90;
+      delete chart.options.scales.x.ticks.maxTicksLimit;
+    }
+    delete chart.options.plugins.zoom;
+    chart.update('none');
+  }
+  zoomedChartBox.classList.remove('zoomed-box');
+  chartBoxParent.insertBefore(
+    zoomedChartBox,
+    chartBoxNextSibling && chartBoxNextSibling.parentNode === chartBoxParent ? chartBoxNextSibling : null
+  );
+  requestAnimationFrame(() => chart?.resize());
+  zoomedChartKey = null;
+  zoomedChartBox = null;
+  chartBoxParent = null;
+  chartBoxNextSibling = null;
+  zoomedChartDatasets = null;
+}
+
+document.querySelectorAll('.chart-card').forEach(card => {
+  card.addEventListener('click', () => openChart(card));
+  card.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      openChart(card);
+    }
+  });
+});
+document.querySelectorAll('.sensor-card').forEach(card => {
+  const openSensorChart = () => openChart(card, Number(card.dataset.sensorChart) - 1);
+  card.addEventListener('click', openSensorChart);
+  card.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      openSensorChart();
+    }
+  });
+});
+$('closeChart').addEventListener('click', () => chartDialog.close());
+$('resetZoom').addEventListener('click', () => {
+  if (zoomedChartKey) charts[zoomedChartKey].resetZoom();
+});
+chartDialog.addEventListener('close', restoreChart);
+chartDialog.addEventListener('click', event => {
+  if (event.target === chartDialog) chartDialog.close();
+});
+
 async function loadData() {
+  if (chartDialog.open) return;
   const cutoff = Date.now() - 30 * 36e5;
   try {
     const { sensor1, sensor2, sensor3, sensor4 } = await fetchAllReadings();
+    if (chartDialog.open) return;
     showSensor(1, sensor1);
     showSensor(2, sensor2);
     showSensor(3, sensor3);
